@@ -1,0 +1,12 @@
+name: Register fork workflows
+
+on:
+  push:
+    branches:
+      - ci/drh-4.3.7-register
+
+jobs:
+  register:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "Fork workflows are enabled."
