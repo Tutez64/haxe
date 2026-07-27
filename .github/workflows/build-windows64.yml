@@ -56,7 +56,9 @@ jobs:
       - name: Install OCaml dependencies
         shell: pwsh
         run: |
+          $env:CFLAGS = "-Wno-error=incompatible-pointer-types"
           opam install haxe --deps-only
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           opam list
 
       - name: Expose MinGW DLLs
@@ -72,8 +74,11 @@ jobs:
         run: |
           Set-PSDebug -Trace 1
           & "$($env:CYG_ROOT)/bin/bash.exe" @('-lc', 'cd "$OLDPWD" && opam config exec -- make -s -f Makefile.win -j`nproc` haxe 2>&1')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$($env:CYG_ROOT)/bin/bash.exe" @('-lc', 'cd "$OLDPWD" && opam config exec -- make -s -f Makefile.win haxelib 2>&1')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$($env:CYG_ROOT)/bin/bash.exe" @('-lc', 'cd "$OLDPWD" && opam config exec -- make -f Makefile.win echo_package_files package_bin 2>&1')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ((& .\haxe.exe -version) -ne "4.3.7") {
             throw "Unexpected Haxe version"
           }
