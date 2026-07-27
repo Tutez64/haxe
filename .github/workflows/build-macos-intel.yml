@@ -1,9 +1,7 @@
 name: Build Haxe for macOS Intel
 
 on:
-  push:
-    branches:
-      - ci/drh-4.3.7-register
+  workflow_dispatch:
 
 jobs:
   build:

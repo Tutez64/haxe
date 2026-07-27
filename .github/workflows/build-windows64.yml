@@ -1,0 +1,85 @@
+name: Build Haxe for Windows x64
+
+on:
+  push:
+    branches:
+      - ci/drh-4.3.7-register
+
+jobs:
+  build:
+    runs-on: windows-2025
+    env:
+      ACTIONS_ALLOW_UNSECURE_COMMANDS: true
+      PLATFORM: windows64
+      ARCH: 64
+      MINGW_ARCH: x86_64
+      CYG_ROOT: D:\cygwin
+
+    steps:
+      - uses: actions/checkout@main
+        with:
+          submodules: recursive
+
+      - name: Use GNU Tar from MSYS
+        run: |
+          echo "C:\msys64\usr\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          rm C:\msys64\usr\bin\bash.exe
+
+      - name: Install build utilities
+        run: choco install --no-progress curl wget 7zip.portable -y
+
+      - name: Install Neko
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/HaxeFoundation/neko/releases/download/v2-4-1/neko-2.4.1-win64.zip -OutFile $env:RUNNER_TEMP/neko.zip
+          Expand-Archive $env:RUNNER_TEMP/neko.zip -DestinationPath $env:RUNNER_TEMP
+          $NEKOPATH = Get-ChildItem $env:RUNNER_TEMP/neko-*-win64
+          echo "$NEKOPATH" >> $env:GITHUB_PATH
+          echo "NEKOPATH=$NEKOPATH" >> $env:GITHUB_ENV
+
+      - uses: ocaml/setup-ocaml@3d85bf33a66e089149cd1e9c75da7b9cb6d9d3a7
+        with:
+          ocaml-compiler: 4.14.0
+          opam-local-packages: |
+            haxe.opam
+
+      - name: Install native dependencies
+        shell: pwsh
+        run: |
+          Set-PSDebug -Trace 1
+          curl.exe -fsSL -o "libmbedtls.tar.xz" --retry 3 https://github.com/Simn/mingw64-mbedtls/releases/download/2.16.3/mingw64-$($env:MINGW_ARCH)-mbedtls-2.16.3-1.tar.xz
+          & "$($env:CYG_ROOT)/bin/bash.exe" @('-lc', 'curl -L https://cpanmin.us | perl - App::cpanminus')
+          & "$($env:CYG_ROOT)/bin/bash.exe" @('-lc', 'cpanm IPC::System::Simple module')
+          & "$($env:CYG_ROOT)/bin/bash.exe" @('-lc', 'cpanm String::ShellQuote')
+          & "$($env:CYG_ROOT)/bin/bash.exe" @('-lc', 'cd "$OLDPWD" && tar -C / -xvf libmbedtls.tar.xz')
+
+      - name: Install OCaml dependencies
+        shell: pwsh
+        run: |
+          opam install haxe --deps-only
+          opam list
+
+      - name: Expose MinGW DLLs
+        shell: pwsh
+        run: echo "${env:CYG_ROOT}/usr/$($env:MINGW_ARCH)-w64-mingw32/sys-root/mingw/bin" >> $env:GITHUB_PATH
+
+      - name: Mark checkout as safe
+        shell: pwsh
+        run: '& "$($env:CYG_ROOT)/bin/bash.exe" @(''-lc'', ''git config --global --add safe.directory "$OLDPWD"'')'
+
+      - name: Build package
+        shell: pwsh
+        run: |
+          Set-PSDebug -Trace 1
+          & "$($env:CYG_ROOT)/bin/bash.exe" @('-lc', 'cd "$OLDPWD" && opam config exec -- make -s -f Makefile.win -j`nproc` haxe 2>&1')
+          & "$($env:CYG_ROOT)/bin/bash.exe" @('-lc', 'cd "$OLDPWD" && opam config exec -- make -s -f Makefile.win haxelib 2>&1')
+          & "$($env:CYG_ROOT)/bin/bash.exe" @('-lc', 'cd "$OLDPWD" && opam config exec -- make -f Makefile.win echo_package_files package_bin 2>&1')
+          if ((& .\haxe.exe -version) -ne "4.3.7") {
+            throw "Unexpected Haxe version"
+          }
+          Get-ChildItem out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win64Binaries
+          path: out
