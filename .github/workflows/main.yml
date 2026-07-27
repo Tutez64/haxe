@@ -2,7 +2,11 @@
 # TODO: support skip ci (https://github.community/t/github-actions-does-not-respect-skip-ci/17325/8)
 
 name: CI
-on: [push, pull_request]
+on:
+  push:
+    branches-ignore:
+      - ci/drh-4.3.7-register
+  pull_request:
 
 jobs:
   windows64-build:
