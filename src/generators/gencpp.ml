@@ -2392,7 +2392,9 @@ let is_object_element ctx member_type =
 
 let is_gc_element ctx member_type =
   Common.defined ctx.ctx_common Define.HxcppGcGenerational &&
-  (is_object_element ctx member_type)
+  match member_type with
+   | TCppFunction _ -> false
+   | _ -> is_object_element ctx member_type
 ;;
 
 let retype_expression ctx request_type function_args function_type expression_tree forInjection =
